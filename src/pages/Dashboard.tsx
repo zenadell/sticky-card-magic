@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import GeometricLogo from "@/components/GeometricLogo";
 import { CardData, getAllCards, saveCard, deleteCard, generateId, uploadFile } from "@/lib/storage";
+import { compileImageTarget } from "@/lib/mindar-compiler";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 
@@ -23,6 +24,7 @@ const emptyCard = (): CardData => ({
   linkedin: "",
   videoUrl: "",
   cardImageUrl: "",
+  mindFileUrl: "",
   capabilities: ["Projection Mapping", "3D Animation", "VR / AR", "Immersive Activations"],
   createdAt: new Date().toISOString(),
 });
@@ -71,6 +73,24 @@ const Dashboard = () => {
       if (imageFile) {
         const url = await uploadFile(editing.id, imageFile, "image");
         cardToSave.cardImageUrl = url;
+
+        // Compile .mind file for AR image tracking
+        toast.info("Compiling AR target... this may take a moment");
+        try {
+          const mindBlob = await compileImageTarget(url);
+          const mindFile = new File([mindBlob], "target.mind", { type: "application/octet-stream" });
+          const ext = "mind";
+          const path = `${editing.id}/target.${ext}`;
+          const { supabase } = await import("@/integrations/supabase/client");
+          const { error: uploadErr } = await supabase.storage.from("card-assets").upload(path, mindFile, { upsert: true });
+          if (uploadErr) throw uploadErr;
+          const { data: urlData } = supabase.storage.from("card-assets").getPublicUrl(path);
+          cardToSave.mindFileUrl = urlData.publicUrl;
+          toast.success("AR target compiled!");
+        } catch (compileErr) {
+          console.error("Mind compilation failed:", compileErr);
+          toast.warning("AR target compilation failed — card saved without AR tracking");
+        }
       }
       if (videoFile) {
         const url = await uploadFile(editing.id, videoFile, "video");
