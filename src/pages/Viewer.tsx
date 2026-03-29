@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Mail, Phone, Globe, Instagram, Linkedin, ArrowLeft, Camera } from "lucide-react";
+import { Mail, Phone, Globe, Instagram, Linkedin, ArrowLeft, Camera, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardData, getCard } from "@/lib/storage";
 import GeometricLogo from "@/components/GeometricLogo";
@@ -10,14 +10,17 @@ const Viewer = () => {
   const { id } = useParams<{ id: string }>();
   const [card, setCard] = useState<CardData | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [arMode, setArMode] = useState(false);
   const [videoRef, setVideoRef] = useState<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    const c = getCard(id);
-    if (c) setCard(c);
-    else setNotFound(true);
+    getCard(id).then((c) => {
+      if (c) setCard(c);
+      else setNotFound(true);
+    }).catch(() => setNotFound(true))
+    .finally(() => setLoading(false));
   }, [id]);
 
   const startCamera = async () => {
@@ -44,6 +47,14 @@ const Viewer = () => {
       }
     };
   }, [arMode, videoRef]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   if (notFound) {
     return (

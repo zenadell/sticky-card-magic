@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Trash2, Eye, QrCode, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, Eye, QrCode, ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import GeometricLogo from "@/components/GeometricLogo";
-import { CardData, getAllCards, saveCard, deleteCard, generateId, fileToDataUrl } from "@/lib/storage";
+import { CardData, getAllCards, saveCard, deleteCard, generateId, uploadFile } from "@/lib/storage";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 
@@ -31,43 +31,91 @@ const Dashboard = () => {
   const [cards, setCards] = useState<CardData[]>([]);
   const [editing, setEditing] = useState<CardData | null>(null);
   const [showQr, setShowQr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>("");
+  const [videoPreview, setVideoPreview] = useState<string>("");
+
+  const loadCards = async () => {
+    try {
+      setCards(await getAllCards());
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to load cards");
+    }
+  };
 
   useEffect(() => {
-    setCards(getAllCards());
+    loadCards();
   }, []);
 
-  const handleNew = () => setEditing(emptyCard());
+  const handleNew = () => {
+    setEditing(emptyCard());
+    setImageFile(null);
+    setVideoFile(null);
+    setImagePreview("");
+    setVideoPreview("");
+  };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!editing) return;
     if (!editing.name.trim()) {
       toast.error("Name is required");
       return;
     }
-    saveCard(editing);
-    setCards(getAllCards());
-    setEditing(null);
-    toast.success("Card saved!");
+    setSaving(true);
+    try {
+      let cardToSave = { ...editing };
+
+      if (imageFile) {
+        const url = await uploadFile(editing.id, imageFile, "image");
+        cardToSave.cardImageUrl = url;
+      }
+      if (videoFile) {
+        const url = await uploadFile(editing.id, videoFile, "video");
+        cardToSave.videoUrl = url;
+      }
+
+      await saveCard(cardToSave);
+      await loadCards();
+      setEditing(null);
+      setImageFile(null);
+      setVideoFile(null);
+      setImagePreview("");
+      setVideoPreview("");
+      toast.success("Card saved!");
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to save card");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    deleteCard(id);
-    setCards(getAllCards());
-    toast.success("Card deleted");
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteCard(id);
+      await loadCards();
+      toast.success("Card deleted");
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to delete card");
+    }
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !editing) return;
-    const url = await fileToDataUrl(file);
-    setEditing({ ...editing, cardImageUrl: url });
+    if (!file) return;
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
   };
 
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !editing) return;
-    const url = await fileToDataUrl(file);
-    setEditing({ ...editing, videoUrl: url });
+    if (!file) return;
+    setVideoFile(file);
+    setVideoPreview(URL.createObjectURL(file));
   };
 
   const viewerUrl = (id: string) => `${window.location.origin}/view/${id}`;
@@ -116,7 +164,7 @@ const Dashboard = () => {
             {cards.map((card) => (
               <motion.div
                 key={card.id}
-                className="glass rounded-xl p-6 flex items-center justify-between"
+                className="glass rounded-xl p-6 flex items-center justify-between relative"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
               >
@@ -138,7 +186,13 @@ const Dashboard = () => {
                       <Eye className="w-4 h-4" />
                     </Button>
                   </Link>
-                  <Button variant="ghost" size="icon" onClick={() => setEditing(card)} className="text-muted-foreground hover:text-foreground">
+                  <Button variant="ghost" size="icon" onClick={() => {
+                    setEditing(card);
+                    setImageFile(null);
+                    setVideoFile(null);
+                    setImagePreview(card.cardImageUrl);
+                    setVideoPreview(card.videoUrl);
+                  }} className="text-muted-foreground hover:text-foreground">
                     ✏️
                   </Button>
                   <Button variant="ghost" size="icon" onClick={() => handleDelete(card.id)} className="text-muted-foreground hover:text-destructive">
@@ -172,8 +226,8 @@ const Dashboard = () => {
               <div className="md:col-span-2">
                 <Label className="text-muted-foreground mb-2 block font-body">Business Card Image (AR Target)</Label>
                 <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/30 transition-colors">
-                  {editing.cardImageUrl ? (
-                    <img src={editing.cardImageUrl} alt="card" className="max-h-40 mx-auto rounded-md" />
+                  {(imagePreview || editing.cardImageUrl) ? (
+                    <img src={imagePreview || editing.cardImageUrl} alt="card" className="max-h-40 mx-auto rounded-md" />
                   ) : (
                     <p className="text-muted-foreground font-body">Upload a high-contrast photo of your business card</p>
                   )}
@@ -185,8 +239,8 @@ const Dashboard = () => {
               <div className="md:col-span-2">
                 <Label className="text-muted-foreground mb-2 block font-body">Showreel Video</Label>
                 <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/30 transition-colors">
-                  {editing.videoUrl ? (
-                    <video src={editing.videoUrl} className="max-h-40 mx-auto rounded-md" controls muted />
+                  {(videoPreview || editing.videoUrl) ? (
+                    <video src={videoPreview || editing.videoUrl} className="max-h-40 mx-auto rounded-md" controls muted />
                   ) : (
                     <p className="text-muted-foreground font-body">Upload a short video to overlay on your card</p>
                   )}
@@ -229,8 +283,9 @@ const Dashboard = () => {
             </div>
 
             <div className="flex gap-3 mt-8">
-              <Button onClick={handleSave} className="bg-primary text-primary-foreground hover:bg-primary/90 font-heading">
-                Save Card
+              <Button onClick={handleSave} disabled={saving} className="bg-primary text-primary-foreground hover:bg-primary/90 font-heading gap-2">
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                {saving ? "Saving..." : "Save Card"}
               </Button>
               <Button variant="outline" onClick={() => setEditing(null)} className="border-border text-muted-foreground font-heading">
                 Cancel

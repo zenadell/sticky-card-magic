@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 export interface CardData {
   id: string;
   name: string;
@@ -14,39 +16,71 @@ export interface CardData {
   createdAt: string;
 }
 
-const STORAGE_KEY = "ar_cards";
-
 export function generateId(): string {
   return Math.random().toString(36).substring(2, 10);
 }
 
-export function getAllCards(): CardData[] {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  return raw ? JSON.parse(raw) : [];
+function rowToCard(row: any): CardData {
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title || "",
+    email: row.email || "",
+    phone: row.phone || "",
+    bio: row.bio || "",
+    website: row.website || "",
+    instagram: row.instagram || "",
+    linkedin: row.linkedin || "",
+    videoUrl: row.video_url || "",
+    cardImageUrl: row.card_image_url || "",
+    capabilities: row.capabilities || [],
+    createdAt: row.created_at,
+  };
 }
 
-export function getCard(id: string): CardData | undefined {
-  return getAllCards().find((c) => c.id === id);
+export async function getAllCards(): Promise<CardData[]> {
+  const { data, error } = await supabase.from("cards").select("*").order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map(rowToCard);
 }
 
-export function saveCard(card: CardData): void {
-  const cards = getAllCards();
-  const idx = cards.findIndex((c) => c.id === card.id);
-  if (idx >= 0) cards[idx] = card;
-  else cards.push(card);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+export async function getCard(id: string): Promise<CardData | undefined> {
+  const { data, error } = await supabase.from("cards").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data ? rowToCard(data) : undefined;
 }
 
-export function deleteCard(id: string): void {
-  const cards = getAllCards().filter((c) => c.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+export async function saveCard(card: CardData): Promise<void> {
+  const row = {
+    id: card.id,
+    name: card.name,
+    title: card.title,
+    email: card.email,
+    phone: card.phone,
+    bio: card.bio,
+    website: card.website,
+    instagram: card.instagram,
+    linkedin: card.linkedin,
+    video_url: card.videoUrl,
+    card_image_url: card.cardImageUrl,
+    capabilities: card.capabilities,
+  };
+  const { error } = await supabase.from("cards").upsert(row);
+  if (error) throw error;
 }
 
-export function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+export async function deleteCard(id: string): Promise<void> {
+  const { error } = await supabase.from("cards").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function uploadFile(cardId: string, file: File, type: "image" | "video"): Promise<string> {
+  const ext = file.name.split(".").pop() || "bin";
+  const path = `${cardId}/${type}.${ext}`;
+  
+  const { error } = await supabase.storage.from("card-assets").upload(path, file, { upsert: true });
+  if (error) throw error;
+  
+  const { data } = supabase.storage.from("card-assets").getPublicUrl(path);
+  return data.publicUrl;
 }
