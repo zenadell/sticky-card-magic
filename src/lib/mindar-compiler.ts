@@ -1,26 +1,39 @@
-import { Compiler } from "@maherboughdiri/mind-ar-compiler/assets/compiler";
-
 /**
  * Compiles a business card image into a MindAR .mind target file.
- * Returns a Blob of the compiled .mind file.
+ * Uses the package's public API and lazy-loads it so the dashboard route
+ * doesn't crash during app startup.
  */
 export async function compileImageTarget(imageUrl: string): Promise<Blob> {
-  // Fetch the image and convert to an HTMLImageElement
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    image.src = imageUrl;
+  const compilerModule = await import("@maherboughdiri/mind-ar-compiler");
+  const compiler = compilerModule.default;
+
+  const response = await fetch(imageUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch target image: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const file = new File([blob], "card-target.jpg", {
+    type: blob.type || "image/jpeg",
   });
 
-  const compiler = new Compiler();
-  
-  // compileImageTargets expects an array of HTMLImageElement
-  await compiler.compileImageTargets([img], (progress: number) => {
-    console.log("MindAR compile progress:", progress.toFixed(1) + "%");
-  });
+  let progressEl = document.getElementById("progress");
+  let createdProgressEl = false;
 
-  const buffer = await compiler.exportData();
-  return new Blob([buffer], { type: "application/octet-stream" });
+  if (!progressEl) {
+    progressEl = document.createElement("div");
+    progressEl.id = "progress";
+    progressEl.style.display = "none";
+    document.body.appendChild(progressEl);
+    createdProgressEl = true;
+  }
+
+  try {
+    const buffer = await compiler.compileFiles([file]);
+    return new Blob([buffer], { type: "application/octet-stream" });
+  } finally {
+    if (createdProgressEl && progressEl.parentNode) {
+      progressEl.parentNode.removeChild(progressEl);
+    }
+  }
 }
