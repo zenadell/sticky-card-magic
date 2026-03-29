@@ -1,19 +1,26 @@
-import compiler from "@maherboughdiri/mind-ar-compiler";
+import { Compiler } from "@maherboughdiri/mind-ar-compiler/assets/compiler";
 
 /**
  * Compiles a business card image into a MindAR .mind target file.
  * Returns a Blob of the compiled .mind file.
  */
 export async function compileImageTarget(imageUrl: string): Promise<Blob> {
-  // Fetch the image and convert to a File object
-  const response = await fetch(imageUrl);
-  const blob = await response.blob();
-  const file = new File([blob], "card.jpg", { type: blob.type });
+  // Fetch the image and convert to an HTMLImageElement
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = imageUrl;
+  });
 
-  // Compile the image using MindAR compiler
-  const target = await compiler.compileFiles([file]);
+  const compiler = new Compiler();
+  
+  // compileImageTargets expects an array of HTMLImageElement
+  await compiler.compileImageTargets([img], (progress: number) => {
+    console.log("MindAR compile progress:", progress.toFixed(1) + "%");
+  });
 
-  // Export as ArrayBuffer and convert to Blob
-  const exportedData = compiler.exportData(target);
-  return new Blob([exportedData], { type: "application/octet-stream" });
+  const buffer = await compiler.exportData();
+  return new Blob([buffer], { type: "application/octet-stream" });
 }
