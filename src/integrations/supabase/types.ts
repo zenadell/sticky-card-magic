@@ -24,6 +24,7 @@ export type Database = {
           id: string
           instagram: string
           linkedin: string
+          mind_file_url: string
           name: string
           phone: string
           title: string
@@ -39,6 +40,7 @@ export type Database = {
           id: string
           instagram?: string
           linkedin?: string
+          mind_file_url?: string
           name: string
           phone?: string
           title?: string
@@ -54,6 +56,7 @@ export type Database = {
           id?: string
           instagram?: string
           linkedin?: string
+          mind_file_url?: string
           name?: string
           phone?: string
           title?: string
