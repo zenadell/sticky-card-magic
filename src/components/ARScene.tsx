@@ -58,17 +58,7 @@ const ARScene = ({ card, onClose }: ARSceneProps) => {
 
       // Create <a-scene>
       const scene = document.createElement("a-scene");
-      scene.setAttribute("mindar-image", {
-        imageTargetSrc: card.mindFileUrl,
-        autoStart: true,
-        uiLoading: "no",
-        uiError: "no",
-        uiScanning: "no",
-        filterMinCF: 0.0001,
-        filterBeta: 1000,
-        missTolerance: 5,
-        warmupTolerance: 5,
-      });
+      scene.setAttribute("mindar-image", `imageTargetSrc: ${card.mindFileUrl}; autoStart: true; uiLoading: no; uiError: no; uiScanning: no; filterMinCF: 0.0001; filterBeta: 1000; missTolerance: 5; warmupTolerance: 5`);
       scene.setAttribute("color-space", "sRGB");
       scene.setAttribute("renderer", "colorManagement: true; physicallyCorrectLights: true");
       scene.setAttribute("vr-mode-ui", "enabled: false");
