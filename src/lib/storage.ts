@@ -12,6 +12,7 @@ export interface CardData {
   linkedin: string;
   videoUrl: string;
   cardImageUrl: string;
+  mindFileUrl: string;
   capabilities: string[];
   createdAt: string;
 }
@@ -33,6 +34,7 @@ function rowToCard(row: any): CardData {
     linkedin: row.linkedin || "",
     videoUrl: row.video_url || "",
     cardImageUrl: row.card_image_url || "",
+    mindFileUrl: row.mind_file_url || "",
     capabilities: row.capabilities || [],
     createdAt: row.created_at,
   };
@@ -63,6 +65,7 @@ export async function saveCard(card: CardData): Promise<void> {
     linkedin: card.linkedin,
     video_url: card.videoUrl,
     card_image_url: card.cardImageUrl,
+    mind_file_url: card.mindFileUrl,
     capabilities: card.capabilities,
   };
   const { error } = await supabase.from("cards").upsert(row);
