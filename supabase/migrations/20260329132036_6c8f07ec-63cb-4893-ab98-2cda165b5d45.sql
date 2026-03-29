@@ -1,0 +1,1 @@
+ALTER TABLE public.cards ADD COLUMN mind_file_url TEXT NOT NULL DEFAULT '';
