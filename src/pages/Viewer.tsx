@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Mail, Phone, Globe, Instagram, Linkedin, ArrowLeft, Camera, Loader2 } from "lucide-react";
+import { Mail, Phone, Globe, Instagram, Linkedin, Camera, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardData, getCard } from "@/lib/storage";
 import GeometricLogo from "@/components/GeometricLogo";
+import ARScene from "@/components/ARScene";
 
 const Viewer = () => {
   const { id } = useParams<{ id: string }>();
@@ -12,41 +13,17 @@ const Viewer = () => {
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [arMode, setArMode] = useState(false);
-  const [videoRef, setVideoRef] = useState<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    getCard(id).then((c) => {
-      if (c) setCard(c);
-      else setNotFound(true);
-    }).catch(() => setNotFound(true))
-    .finally(() => setLoading(false));
+    getCard(id)
+      .then((c) => {
+        if (c) setCard(c);
+        else setNotFound(true);
+      })
+      .catch(() => setNotFound(true))
+      .finally(() => setLoading(false));
   }, [id]);
-
-  const startCamera = async () => {
-    setArMode(true);
-    if (videoRef) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-        });
-        videoRef.srcObject = stream;
-      } catch {
-        // Camera not available
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (arMode && videoRef) {
-      startCamera();
-    }
-    return () => {
-      if (videoRef?.srcObject) {
-        (videoRef.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, [arMode, videoRef]);
 
   if (loading) {
     return (
@@ -73,71 +50,28 @@ const Viewer = () => {
 
   if (!card) return null;
 
-  // AR mode - camera with overlay
+  // AR mode — MindAR image target tracking
   if (arMode) {
-    return (
-      <div className="fixed inset-0 bg-background">
-        <video
-          ref={setVideoRef}
-          autoPlay
-          playsInline
-          muted
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-
-        {/* AR Overlay content */}
-        <div className="absolute inset-0 flex items-center justify-center p-6">
-          <div className="relative w-full max-w-sm">
-            {/* Video overlay - top right */}
-            {card.videoUrl && (
-              <motion.div
-                className="absolute -top-4 -right-4 w-48 rounded-lg overflow-hidden shadow-2xl border border-border/30"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.5 }}
-              >
-                <video src={card.videoUrl} autoPlay loop muted playsInline className="w-full" />
-              </motion.div>
-            )}
-
-            {/* About panel - bottom */}
-            <motion.div
-              className="absolute -bottom-8 left-0 right-0 glass rounded-lg p-4"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.8 }}
-            >
-              <h3 className="font-heading text-xs tracking-widest text-muted-foreground mb-1">ABOUT US</h3>
-              <p className="text-xs text-foreground/80 font-body leading-relaxed">{card.bio}</p>
-            </motion.div>
-
-            {/* Capabilities */}
-            <motion.div
-              className="absolute -bottom-8 -right-4 glass rounded-lg p-3 w-44"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 1 }}
-            >
-              <h4 className="font-heading text-[10px] tracking-widest text-muted-foreground mb-2">CAPABILITIES</h4>
-              {card.capabilities.map((cap) => (
-                <p key={cap} className="text-[10px] text-primary font-heading mb-0.5">{cap}</p>
-              ))}
-            </motion.div>
+    if (!card.mindFileUrl) {
+      return (
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="text-center p-8">
+            <GeometricLogo size={48} className="mx-auto mb-4" />
+            <h2 className="font-heading text-xl font-bold mb-2">AR Not Available</h2>
+            <p className="text-muted-foreground font-body mb-4">
+              This card hasn't been compiled for AR tracking yet. The card owner needs to re-upload the card image.
+            </p>
+            <Button onClick={() => setArMode(false)} variant="outline" className="border-primary/30 text-primary">
+              Go Back
+            </Button>
           </div>
         </div>
-
-        {/* Back button */}
-        <button
-          onClick={() => setArMode(false)}
-          className="absolute top-4 left-4 glass rounded-full p-3 z-50"
-        >
-          <ArrowLeft className="w-5 h-5 text-foreground" />
-        </button>
-      </div>
-    );
+      );
+    }
+    return <ARScene card={card} onClose={() => setArMode(false)} />;
   }
 
-  // Pre-AR view - card info page
+  // Pre-AR view — card info page
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-6 py-12 max-w-lg">
