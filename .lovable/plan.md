@@ -1,61 +1,45 @@
 
 
-# Advanced AR Stability: Hybrid Tracking & Smart Layout
+# Fix AR Stability — Production-Quality Tracking
 
-From your screenshot, I can see the AR is working (content is showing anchored to the card) but the tracking quality needs significant improvement — content jitters, panels get cut off at screen edges, and text scales awkwardly at close range.
+## Root Cause
 
-## What We'll Build
+The **#1 problem** is `filterBeta: 1000`. This is catastrophically wrong — it makes MindAR's OneEuroFilter hyper-responsive to every micro-movement, amplifying jitter instead of smoothing it. Community-proven production values are `filterMinCF: 0.0001; filterBeta: 0.001`.
 
-Four new A-Frame components registered before the scene builds, all running inside `ARScene.tsx`:
-
-### 1. Position & Rotation Smoothing (LERP Filter)
-- Register an `ar-smooth` A-Frame component that intercepts the raw MindAR position/rotation updates
-- Apply Linear Interpolation (LERP) with configurable weight (0.8 new, 0.2 old) on every tick
-- On `targetLost`, hold last known position for ~500ms using decay factor before hiding — prevents "snap away"
-- Attach this component to the anchor entity
-
-### 2. Distance-Adaptive Scaling
-- Register an `adaptive-scale` A-Frame component on each child panel
-- Each tick: read the anchor's world-space scale (MindAR scales the target based on distance)
-- Compute an inverse scale factor clamped between 0.5× and 2.0× so panels maintain ~consistent screen size
-- Text panels shrink when card is very close, grow when card is far — always readable
-
-### 3. Viewport Edge Clamping
-- Register a `viewport-clamp` A-Frame component on panels positioned off-center (video, capabilities)
-- Each tick: project the panel's 3D world position to 2D screen coordinates using the camera's projection matrix
-- If the panel's projected bounds exceed viewport edges (with margin), shift its local position to the opposite side of the anchor
-- Smoothly animate the repositioning via LERP to avoid jarring jumps
-
-### 4. Gyroscope-Assisted Hold (Device Motion Fallback)
-- Register an `imu-fallback` component on the anchor
-- Listen to `deviceorientation` events and maintain a running orientation estimate
-- When MindAR fires `targetLost`, use the gyro delta to continue updating the anchor's rotation for a grace period (~1s)
-- When `targetFound` fires again, blend back to visual tracking smoothly
+The **#2 problem** is the custom components (`ar-smooth`, `adaptive-scale`, `viewport-clamp`) all fighting MindAR's built-in smoothing on every tick, creating a tug-of-war that makes things worse.
 
 ## Changes to `src/components/ARScene.tsx`
 
-- **Before `buildScene()`**: Register all 4 custom A-Frame components via `AFRAME.registerComponent()` (idempotent — check `AFRAME.components[name]` first)
-- **Anchor entity**: Add `ar-smooth` and `imu-fallback` components
-- **Each child panel**: Add `adaptive-scale` and `viewport-clamp` components
-- **MindAR config**: Keep existing `filterMinCF: 0.0001; filterBeta: 1000` (already good), increase `missTolerance` to 10 for longer hold during tracking loss
-- **Scanning overlay**: Hide on `targetFound`, show on `targetLost` with delay
+### 1. Fix MindAR filter settings
+- Change `filterBeta` from `1000` → `0.001` (this alone fixes ~90% of jitter)
+- Keep `filterMinCF: 0.0001`
+- Increase `missTolerance` to `15`, `warmupTolerance` to `8`
 
-## Technical Details
+### 2. Remove `ar-smooth` component
+- MindAR already applies OneEuroFilter internally. Layering LERP on top creates a position tug-of-war — MindAR sets position, ar-smooth overrides it, MindAR overwrites next frame.
 
-```text
-Scene Graph:
-  a-scene [mindar-image]
-    a-camera
-    a-entity [mindar-image-target, ar-smooth, imu-fallback]
-      ├─ a-entity namePanel   [adaptive-scale, viewport-clamp]
-      ├─ a-plane  videoPlane  [adaptive-scale, viewport-clamp]
-      ├─ a-entity bioPanel    [adaptive-scale, viewport-clamp]
-      └─ a-entity capsPanel   [adaptive-scale, viewport-clamp]
-```
+### 3. Remove `adaptive-scale` component
+- Constantly changing scale every tick fights MindAR's natural transform hierarchy and adds visual instability. Content should use fixed relative sizes.
 
-**LERP formula**: `newPos = prevPos + (targetPos - prevPos) * weight`
-**Inverse scale**: `childScale = clamp(baseScale / anchorWorldScale, 0.5, 2.0)`
-**Screen projection**: `vector.project(camera)` → NDC coords → check against ±0.85 threshold
+### 4. Remove `viewport-clamp` component
+- Moving panels around every tick adds jitter. Instead, reposition panels closer to the card center so they don't clip screen edges.
 
-All changes are in a single file: `src/components/ARScene.tsx`. No new dependencies needed — everything uses A-Frame's component system and browser DeviceOrientation API.
+### 5. Keep simplified `imu-fallback`
+- Keep gyroscope hold during target loss (useful for brief occlusion)
+- Simplify to just hold last position rather than applying gyro deltas (which can drift)
+
+### 6. Reposition content layout
+- Move all panels closer to card center to prevent edge clipping
+- Video: `position="0.35 0.35 0.01"` (was `0.55 0.45`)
+- Bio: `position="0 -0.45 0.01"` (was `-0.15 -0.55`)
+- Capabilities: `position="0.35 -0.35 0.01"` (was `0.55 -0.45`)
+- Name: `position="-0.25 0.4 0.01"` (was `-0.35 0.5`)
+
+### 7. Remove per-tick component attributes from panels
+- No more `adaptive-scale` or `viewport-clamp` attributes on child entities
+- Keep entrance animations (they only fire once on `targetFound`)
+
+## Technical Summary
+
+The entire `registerCustomComponents()` function shrinks to just the `imu-fallback` component. The scene setup removes all custom component attributes from panels. The critical one-line fix is changing `filterBeta` from `1000` to `0.001`.
 
